@@ -1,6 +1,6 @@
 const STORAGE_KEY = "TRILHA_EDUCATIVA_ESTADO_V1";
 
-export const DEFAULT_LIMITE_NUMEROS = 30;
+export const DEFAULT_LIMITE_NUMEROS = 15;
 
 export const ESTADO_PADRAO = {
   trilhaA_nivel: 1,

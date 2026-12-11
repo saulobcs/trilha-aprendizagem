@@ -7,7 +7,9 @@ import {
   TROCAS_PALAVRAS_N3
 } from "./data/alfabetizacao.js";
 import {
+  FAIXAS_NUMEROS,
   gerarListaNumerosAteLimite,
+  sortearNumeroAleatorio,
   CENAS_CONCRETAS_N2,
   PADROES_SEQUENCIA_N3
 } from "./data/matematica.js";
@@ -22,6 +24,7 @@ let estado = StorageService.carregar();
 let instrucaoAtual = "Bem-vindo à Trilha Educativa Infantil. Toque em uma atividade para brincar.";
 let telaAtual = { tipo: "home" };
 let erroNaRodadaAtual = false;
+let ultimoNumeroSorteado = null;
 
 function atualizarEstado(fn) {
   fn(estado);
@@ -267,46 +270,70 @@ function abrirMatematica() {
 
   if (nivel === 1) {
     const lista = gerarListaNumerosAteLimite(estado.limiteNumeros);
-    const pendentes = lista.filter((n) => !estado.dominados.numerosN1.includes(n.id));
-    const alvo = pendentes[0] || lista[estado.rodadasNaSessao % lista.length];
+    const alvo = sortearNumeroAleatorio(lista, estado.dominados.numerosN1, ultimoNumeroSorteado) || lista[0];
+    ultimoNumeroSorteado = alvo.numero;
     let naCesta = 0;
 
-    definirInstrucao(`Coloque ${alvo.numero} na cesta. Toque nos itens para levar até a cesta.`);
+    const instrucaoClara = `Coloque ${alvo.numero} ${alvo.item} na cesta. Faltam ${alvo.numero} para completar a meta.`;
+    definirInstrucao(instrucaoClara);
+
+    const adicionarQuantidade = (qtd) => {
+      if (naCesta + qtd > alvo.numero) {
+        lidarErroSuave(document.getElementById("cesta"));
+        return;
+      }
+      naCesta += qtd;
+      AudioService.falar(`${naCesta}`);
+      pintar();
+      if (naCesta === alvo.numero) {
+        registrarAcertoRodada("numerosN1", alvo.id);
+      }
+    };
 
     const pintar = () => {
+      const faltam = Math.max(0, alvo.numero - naCesta);
       const pct = Math.round((estado.dominados.numerosN1.length / lista.length) * 100);
+      const previewItens =
+        naCesta <= 24
+          ? Array.from({ length: naCesta }).map(() => `<span style="font-size:2rem;">${alvo.item}</span>`).join("")
+          : `<div style="text-align:center;">
+               <div style="font-size:2.4rem;">${alvo.item}</div>
+               <div style="font-size:1.4rem;font-weight:800;">${naCesta} unidades na cesta</div>
+             </div>`;
+
       appEl.innerHTML = `
         <div class="barra-progresso"><div style="width:${pct}%"></div></div>
         <div class="painel" style="text-align:center;">
-          <p><strong>Meta: ${alvo.numero}</strong> (Faixa ${alvo.faixa} · Limite: ${estado.limiteNumeros})</p>
+          <p style="font-size:1.35rem;font-weight:800;margin-top:0;">
+            Meta: coloque <span style="color:#16499a;font-size:1.8rem;">${alvo.numero}</span> ${alvo.item} na cesta
+          </p>
+          <p style="margin:6px 0 14px;">
+            Na cesta: <strong>${naCesta}</strong> &nbsp;|&nbsp; Faltam: <strong>${faltam}</strong> &nbsp;|&nbsp; Faixa: <strong>1 a ${estado.limiteNumeros}</strong>
+          </p>
           <div class="opcoes-grid">
-            <button id="btnAddItem" class="opcao-card" type="button">
+            <button id="btnAdd1" class="opcao-card btn-primario" type="button">
               <span class="emoji-grande">${alvo.item}</span>
               <span>+1</span>
             </button>
+            ${alvo.numero >= 5 ? `
+              <button id="btnAdd5" class="opcao-card" type="button">
+                <span class="emoji-grande">${alvo.item}${alvo.item}</span>
+                <span>+5</span>
+              </button>
+            ` : ""}
             <button id="btnLimparCesta" type="button">Esvaziar cesta</button>
           </div>
           <div id="cesta" class="cesta-zona" aria-label="Cesta">
-            ${Array.from({ length: naCesta }).map(() => `<span style="font-size:2.2rem;">${alvo.item}</span>`).join("")}
-            ${naCesta === 0 ? `<span>🧺 Cesta vazia</span>` : ""}
+            ${naCesta === 0 ? `<span>🧺 Cesta vazia — coloque ${alvo.numero} ${alvo.item}</span>` : previewItens}
           </div>
-          <p>Na cesta: <strong>${naCesta}</strong></p>
         </div>
       `;
 
-      document.getElementById("btnAddItem").addEventListener("click", () => {
-        if (naCesta >= alvo.numero) {
-          lidarErroSuave(document.getElementById("cesta"));
-          return;
-        }
-        naCesta += 1;
-        AudioService.falar(`${naCesta}`);
-        pintar();
-        if (naCesta === alvo.numero) {
-          registrarAcertoRodada("numerosN1", alvo.id);
-        }
-      });
-
+      document.getElementById("btnAdd1").addEventListener("click", () => adicionarQuantidade(1));
+      const btn5 = document.getElementById("btnAdd5");
+      if (btn5) {
+        btn5.addEventListener("click", () => adicionarQuantidade(5));
+      }
       document.getElementById("btnLimparCesta").addEventListener("click", () => {
         naCesta = 0;
         pintar();
@@ -519,6 +546,13 @@ function abrirAreaPais() {
 }
 
 function renderizarPainelPaisDesbloqueado() {
+  const opcoesFaixa = Object.values(FAIXAS_NUMEROS)
+    .map(
+      (f) =>
+        `<option value="${f.max}" ${Number(estado.limiteNumeros) === f.max ? "selected" : ""}>${f.rotulo}</option>`
+    )
+    .join("");
+
   appEl.innerHTML = `
     <div class="painel">
       <h2>Configurações e Progresso</h2>
@@ -543,7 +577,15 @@ function renderizarPainelPaisDesbloqueado() {
       </div>
 
       <div class="campo-pais">
-        <label for="inputLimiteNumeros">Limite de Números a Explorar (Padrão: ${DEFAULT_LIMITE_NUMEROS})</label>
+        <label for="selFaixaNumeros">Faixa de Números (Preset rápido)</label>
+        <select id="selFaixaNumeros">
+          ${opcoesFaixa}
+          <option value="custom" ${![10, 15, 20, 30, 50].includes(Number(estado.limiteNumeros)) ? "selected" : ""}>Personalizado (${estado.limiteNumeros})</option>
+        </select>
+      </div>
+
+      <div class="campo-pais">
+        <label for="inputLimiteNumeros">Limite máximo exato (5 a 100 · Padrão inicial: ${DEFAULT_LIMITE_NUMEROS})</label>
         <input id="inputLimiteNumeros" type="number" min="5" max="100" value="${estado.limiteNumeros}" />
       </div>
 
@@ -564,8 +606,22 @@ function renderizarPainelPaisDesbloqueado() {
     </div>
   `;
 
+  const selFaixa = document.getElementById("selFaixaNumeros");
+  const inputLimite = document.getElementById("inputLimiteNumeros");
+
+  selFaixa.addEventListener("change", () => {
+    if (selFaixa.value !== "custom") {
+      inputLimite.value = selFaixa.value;
+    }
+  });
+
+  inputLimite.addEventListener("input", () => {
+    const val = Number(inputLimite.value);
+    selFaixa.value = [10, 15, 20, 30, 50].includes(val) ? String(val) : "custom";
+  });
+
   document.getElementById("btnSalvarPais").addEventListener("click", () => {
-    const novoLimite = Number(document.getElementById("inputLimiteNumeros").value) || DEFAULT_LIMITE_NUMEROS;
+    const novoLimite = Number(inputLimite.value) || DEFAULT_LIMITE_NUMEROS;
     atualizarEstado((s) => {
       s.trilhaA_nivel = Number(document.getElementById("selNivelA").value);
       s.trilhaB_nivel = Number(document.getElementById("selNivelB").value);
