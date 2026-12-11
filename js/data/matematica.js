@@ -29,7 +29,7 @@ export function sortearNumeroAleatorio(lista, dominadosIds = [], ultimoNumero = 
   const naoDominados = lista.filter((item) => !dominadosIds.includes(item.id));
   const poolBase = naoDominados.length > 0 ? naoDominados : lista;
 
-  // Nos primeiros contatos, prioriza uma mistura equilibrada de números menores (até 10) com alguns até o limite
+  // Prioriza uma mistura de números menores (até 10) com alguns acima de 10 até o limite
   const menores = poolBase.filter((item) => item.numero <= 10);
   const maiores = poolBase.filter((item) => item.numero > 10);
   let poolEscolhido = poolBase;

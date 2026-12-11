@@ -25,6 +25,8 @@ let instrucaoAtual = "Bem-vindo à Trilha Educativa Infantil. Toque em uma ativi
 let telaAtual = { tipo: "home" };
 let erroNaRodadaAtual = false;
 let ultimoNumeroSorteado = null;
+let indiceSequenciaLetra = 0;
+let ultimoItemDitado = null;
 
 function atualizarEstado(fn) {
   fn(estado);
@@ -131,21 +133,48 @@ function renderizarHome() {
   });
 }
 
-function abrirAlfabetizacao() {
+function escolherLetraNivel1(modo = "sequencial") {
+  if (modo === "fixacao") {
+    const pendentes = LETRAS_26.filter((l) => !estado.dominados.letrasN1.includes(l.letra));
+    const pool = pendentes.length > 0 ? pendentes : LETRAS_26;
+    const idx = Math.floor(Math.random() * pool.length);
+    return { alvo: pool[idx], modo: "fixacao" };
+  }
+
+  // A cada 3 rodadas sequenciais, insere uma rodada aleatória de fixação
+  if (estado.rodadasNaSessao > 0 && estado.rodadasNaSessao % 3 === 0) {
+    const pendentes = LETRAS_26.filter((l) => !estado.dominados.letrasN1.includes(l.letra));
+    const pool = pendentes.length > 0 ? pendentes : LETRAS_26;
+    const idx = Math.floor(Math.random() * pool.length);
+    return { alvo: pool[idx], modo: "fixacao" };
+  }
+
+  const pendentesSeq = LETRAS_26.filter((l) => !estado.dominados.letrasN1.includes(l.letra));
+  if (pendentesSeq.length > 0) {
+    return { alvo: pendentesSeq[0], modo: "sequencial" };
+  }
+
+  const alvo = LETRAS_26[indiceSequenciaLetra % LETRAS_26.length];
+  indiceSequenciaLetra += 1;
+  return { alvo, modo: "sequencial" };
+}
+
+function abrirAlfabetizacao(modoForcado = null) {
   telaAtual = { tipo: "alfabetizacao" };
   erroNaRodadaAtual = false;
   const nivel = estado.trilhaA_nivel;
   tituloTopoEl.textContent = `Letras e Sílabas · Nível ${nivel}`;
 
   if (nivel === 1) {
-    const pendentes = LETRAS_26.filter((l) => !estado.dominados.letrasN1.includes(l.letra));
-    const alvo = pendentes[0] || LETRAS_26[estado.rodadasNaSessao % LETRAS_26.length];
+    const { alvo, modo } = escolherLetraNivel1(modoForcado || "sequencial");
+    const rotuloModo = modo === "fixacao" ? "🎲 Fixação sorteada" : "🔤 Ordem da trilha";
     definirInstrucao(`Toque na letra que começa a palavra ${alvo.palavra.toLowerCase()}.`);
 
     const pct = Math.round((estado.dominados.letrasN1.length / LETRAS_26.length) * 100);
     appEl.innerHTML = `
       <div class="barra-progresso"><div style="width:${pct}%"></div></div>
       <div class="painel" style="text-align:center;">
+        <p style="margin-top:0;"><strong>${rotuloModo}</strong> &nbsp;|&nbsp; Dominadas: <strong>${estado.dominados.letrasN1.length}/${LETRAS_26.length}</strong></p>
         <button id="btnFiguraApoio" class="emoji-grande" type="button" style="background:none;border:none;">${alvo.exemplo}</button>
         <p><strong>${alvo.letra}</strong> / <strong>${alvo.minuscula}</strong></p>
         <div class="opcoes-grid">
@@ -153,11 +182,18 @@ function abrirAlfabetizacao() {
             <button class="opcao-card" type="button" data-opcao="${op}">${op}</button>
           `).join("")}
         </div>
+        <div style="margin-top:16px;">
+          <button id="btnSortearFixacao" type="button">🎲 Sortear letra para fixação</button>
+        </div>
       </div>
     `;
 
     document.getElementById("btnFiguraApoio").addEventListener("click", () => {
       AudioService.falar(`${alvo.palavra}, começa com ${alvo.letra}`);
+    });
+
+    document.getElementById("btnSortearFixacao").addEventListener("click", () => {
+      abrirAlfabetizacao("fixacao");
     });
 
     appEl.querySelectorAll("[data-opcao]").forEach((btn) => {
@@ -419,50 +455,74 @@ function abrirMatematica() {
   });
 }
 
-function abrirDitadoLudico() {
+function sortearItemDitado(nivel) {
+  const opcoes =
+    nivel === 1
+      ? LETRAS_26.map((l) => l.letra)
+      : PALAVRAS_SILABAS_N2.map((p) => p.palavra);
+  const candidatos = opcoes.filter((item) => item !== ultimoItemDitado);
+  const fonte = candidatos.length > 0 ? candidatos : opcoes;
+  const escolhido = fonte[Math.floor(Math.random() * fonte.length)];
+  ultimoItemDitado = escolhido;
+  return escolhido;
+}
+
+function abrirDitadoLudico(itemDefinido = null) {
   telaAtual = { tipo: "ditado" };
   tituloTopoEl.textContent = "Ditado Lúdico";
   const nivel = estado.trilhaA_nivel;
-  const itemDitado =
-    nivel === 1
-      ? LETRAS_26[estado.rodadasNaSessao % LETRAS_26.length].letra
-      : PALAVRAS_SILABAS_N2[estado.rodadasNaSessao % PALAVRAS_SILABAS_N2.length].palavra;
+  const itemDitado = itemDefinido || sortearItemDitado(nivel);
+  let itensPraticados = 1;
 
-  definirInstrucao("Ditado: escreva no papel com ajuda de um adulto a palavra ou letra ditada. Toque em Ouvir para escutar.");
+  definirInstrucao("Ditado: escreva no papel com ajuda de um adulto a palavra ou letra ditada. Toque em Ditar agora ou Próximo.");
 
-  appEl.innerHTML = `
-    <div class="painel" style="text-align:center;">
-      <p><strong>Supervisão sugerida de um adulto:</strong> acompanhe a escrita no papel ou caderno com calma e incentivo.</p>
-      <div class="opcoes-grid">
-        <button id="btnDitarItem" class="btn-primario" type="button">🗣️ Ditar agora</button>
-        <button id="btnRevelarDitado" type="button">👀 Revelar Resposta</button>
+  const pintarDitado = () => {
+    appEl.innerHTML = `
+      <div class="painel" style="text-align:center;">
+        <p style="margin-top:0;"><strong>Supervisão sugerida de um adulto:</strong> acompanhe a escrita no papel ou caderno com calma e incentivo.</p>
+        <p>Itens ditados nesta rodada: <strong id="contadorDitado">${itensPraticados}</strong></p>
+        <div class="opcoes-grid">
+          <button id="btnDitarItem" class="btn-primario" type="button">🗣️ Ditar agora</button>
+          <button id="btnRevelarDitado" type="button">👀 Revelar Resposta</button>
+          <button id="btnProximoDitado" type="button">➡️ Próximo item</button>
+        </div>
+        <div id="respostaDitadoBox" style="margin-top:20px;font-size:2rem;font-weight:800;display:none;">
+          ${itemDitado}
+        </div>
+        <div style="margin-top:20px;">
+          <button id="btnConcluirDitado" class="btn-sucesso" type="button">Concluir ditado</button>
+        </div>
       </div>
-      <div id="respostaDitadoBox" style="margin-top:20px;font-size:2rem;font-weight:800;display:none;">
-        ${itemDitado}
-      </div>
-      <div style="margin-top:20px;">
-        <button id="btnConcluirDitado" class="btn-sucesso" type="button">Concluir ditado</button>
-      </div>
-    </div>
-  `;
+    `;
 
-  document.getElementById("btnDitarItem").addEventListener("click", () => {
-    AudioService.falar(itemDitado);
-  });
-
-  document.getElementById("btnRevelarDitado").addEventListener("click", () => {
-    document.getElementById("respostaDitadoBox").style.display = "block";
-    AudioService.falar(`A resposta é ${itemDitado}`);
-  });
-
-  document.getElementById("btnConcluirDitado").addEventListener("click", () => {
-    atualizarEstado((s) => {
-      s.estrelas += 1;
-      s.rodadasNaSessao += 1;
+    document.getElementById("btnDitarItem").addEventListener("click", () => {
+      AudioService.falar(itemDitado);
     });
-    AudioService.tocarSucesso();
-    renderizarHome();
-  });
+
+    document.getElementById("btnRevelarDitado").addEventListener("click", () => {
+      const box = document.getElementById("respostaDitadoBox");
+      box.style.display = "block";
+      AudioService.falar(`A resposta é ${itemDitado}`);
+    });
+
+    document.getElementById("btnProximoDitado").addEventListener("click", () => {
+      const proximo = sortearItemDitado(nivel);
+      itensPraticados += 1;
+      abrirDitadoLudico(proximo);
+      AudioService.falar(proximo);
+    });
+
+    document.getElementById("btnConcluirDitado").addEventListener("click", () => {
+      atualizarEstado((s) => {
+        s.estrelas += 1;
+        s.rodadasNaSessao += 1;
+      });
+      AudioService.tocarSucesso();
+      renderizarHome();
+    });
+  };
+
+  pintarDitado();
 }
 
 function renderizarCelebracao(subiuNivel) {
