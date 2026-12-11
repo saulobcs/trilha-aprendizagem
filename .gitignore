@@ -1,0 +1,12 @@
+# Scripts Python de geração e automação local
+*.py
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Arquivos temporários e backups locais
+*.zip
+*.log
+.DS_Store
+Thumbs.db

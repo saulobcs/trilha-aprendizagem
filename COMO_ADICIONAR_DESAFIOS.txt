@@ -1,0 +1,150 @@
+GUIA RÁPIDO: COMO ADICIONAR NOVOS DESAFIOS E TÓPICOS NO PROJETO
+================================================================
+
+Este guia descreve os passos necessários para expandir o Web App
+Educativo Infantil (adicionar novas letras/palavras, famílias
+silábicas, cenas matemáticas ou novos itens no menu principal)
+sem quebrar o progresso salvo no navegador.
+
+----------------------------------------------------------------
+1. ONDE FICAM OS CONTEÚDOS (CATÁLOGO MODULAR)
+----------------------------------------------------------------
+Todos os conteúdos ficam separados da interface, dentro da pasta:
+  js/data/
+    ├── menu.js            -> Itens exibidos na tela inicial
+    ├── alfabetizacao.js   -> Letras (A-Z), sílabas e trocas
+    └── matematica.js      -> Números, cenas concretas e sequências
+
+----------------------------------------------------------------
+2. ADICIONAR DESAFIOS NA TRILHA DE ALFABETIZAÇÃO (js/data/alfabetizacao.js)
+----------------------------------------------------------------
+A) Nível 2 — Novas palavras na bancada de sílabas (PALAVRAS_SILABAS_N2):
+   Abra o arquivo js/data/alfabetizacao.js e adicione um novo objeto
+   no array PALAVRAS_SILABAS_N2 seguindo o modelo:
+
+   {
+     id: "bolo",                 // Identificador único (sem espaços/acentos)
+     palavra: "BOLO",            // Palavra completa em maiúsculas
+     silabas: ["BO", "LO"],      // Sílabas na ordem exata de encaixe
+     imagem: "🎂",               // Emoji seguro e adequado ao público infantil
+     opcoes: ["BO", "LO", "CA", "PA"] // Sílabas exibidas para escolha (inclua as corretas)
+   }
+
+B) Nível 3 — Novas trocas de sílabas (TROCAS_PALAVRAS_N3):
+   Adicione um objeto no array TROCAS_PALAVRAS_N3:
+
+   {
+     id: "cama-lama",
+     base: "CAMA",
+     remover: "CA",
+     inserir: "LA",
+     resultado: "LAMA",
+     imagem: "🌱",
+     opcoes: ["LA", "CA", "MA", "PO"]
+   }
+
+C) Ditado Lúdico:
+   O Ditado Lúdico usa automaticamente o catálogo de LETRAS_26 (no Nível 1)
+   e PALAVRAS_SILABAS_N2 (nos Níveis 2 e 3). Ao incluir novas palavras em
+   PALAVRAS_SILABAS_N2, elas também passam a aparecer no ditado.
+
+----------------------------------------------------------------
+3. ADICIONAR DESAFIOS NA TRILHA DE MATEMÁTICA (js/data/matematica.js)
+----------------------------------------------------------------
+A) Nível 1 — Limite de números (1 até N):
+   Não é necessário editar código para aumentar até 30, 50 ou 100.
+   Basta abrir a Área dos Pais (ícone de cadeado no topo), resolver a
+   trava de adulto e alterar o campo "Limite de Números a Explorar"
+   (valor padrão: 30).
+
+B) Nível 2 — Novas cenas de juntar, tirar ou comparar (CENAS_CONCRETAS_N2):
+   Abra js/data/matematica.js e adicione um objeto em CENAS_CONCRETAS_N2:
+
+   - Exemplo de JUNTAR (adição visual sem conta armada):
+     {
+       id: "gatinhos-juntar",
+       tipo: "juntar",
+       emoji: "🐱",
+       grupoInicial: 3,
+       grupoChega: 2,
+       resposta: 5,
+       instrucao: "Havia 3 gatinhos e chegaram mais 2. Quantos estão juntos agora?"
+     }
+
+   - Exemplo de TIRAR (subtração visual):
+     {
+       id: "macas-tirar",
+       tipo: "tirar",
+       emoji: "🍎",
+       grupoInicial: 4,
+       grupoSai: 1,
+       resposta: 3,
+       instrucao: "Havia 4 maçãs na cesta e 1 foi usada no lanche. Quantas ficaram?"
+     }
+
+   - Exemplo de COMPARAR quantidades:
+     {
+       id: "estrelas-comparar",
+       tipo: "comparar",
+       emoji: "⭐",
+       grupoA: 3,
+       grupoB: 5,
+       resposta: "B",
+       instrucao: "Toque no grupo que tem mais estrelas."
+     }
+
+C) Nível 3 — Novas sequências visuais (PADROES_SEQUENCIA_N3):
+   Adicione um objeto em PADROES_SEQUENCIA_N3:
+
+   {
+     id: "seq-flores",
+     sequencia: ["🌻", "🌷", "🌻", "🌷"],
+     opcoes: ["🌻", "🌷", "🍀"],
+     correta: "🌻",
+     instrucao: "Qual flor vem depois na sequência?"
+   }
+
+----------------------------------------------------------------
+4. ADICIONAR UM NOVO TÓPICO NO MENU PRINCIPAL
+----------------------------------------------------------------
+1) Abra js/data/menu.js e adicione um item em MENU_ITENS:
+   {
+     id: "meu-novo-topico",
+     titulo: "Nome do Novo Tópico",
+     emoji: "🎨",
+     novo: true, // Exibe o selo "NOVO" no cartão
+     falaToque: "Nome do Novo Tópico"
+   }
+
+2) Abra js/app.js:
+   - Crie a função que desenha a tela do novo tópico (ex.: abrirMeuNovoTopico()).
+   - Lembre-se de chamar definirInstrucao("...") para que o botão
+     "Ouvir" do topo leia a orientação em português (pt-BR) sob demanda.
+   - Na função renderizarHome(), dentro do listener de cliques do menu,
+     adicione o redirecionamento:
+     if (id === "meu-novo-topico") abrirMeuNovoTopico();
+
+3) Se quiser salvar progresso específico desse novo tópico:
+   - Em js/storage.js, inclua uma nova lista dentro de ESTADO_PADRAO.dominados
+     (ex.: novoTopico: []). Como normalizarEstado() faz merge com o estado
+     salvo, o histórico anterior dos usuários é preservado.
+
+----------------------------------------------------------------
+5. ATUALIZAR O CACHE OFFLINE (sw.js) E PUBLICAR NO GITHUB
+----------------------------------------------------------------
+1) Se você criar algum arquivo novo (.js ou .css), adicione o caminho
+   dele no array ASSETS dentro de sw.js.
+2) Altere a versão em CACHE_NAME no topo de sw.js (ex.: de "v1" para "v2")
+   para que os navegadores atualizem os arquivos em cache.
+3) Faça commit e push para a branch main no GitHub. O GitHub Pages
+   atualizará o link público automaticamente em instantes.
+
+----------------------------------------------------------------
+6. BOAS PRÁTICAS PEDAGÓGICAS E DE SEGURANÇA (CHECKLIST)
+----------------------------------------------------------------
+[ ] Todo o conteúdo, palavras e emojis são 100% seguros e adequados
+    para crianças de 4 a 6 anos (nada ofensivo, violento ou assustador).
+[ ] Nenhuma conta armada abstrata (nunca exibir "2 + 2 = ?").
+[ ] Nenhuma reprodução automática de áudio ao abrir telas (usar apenas
+    definirInstrucao() + botão Ouvir e fala ao tocar nos elementos).
+[ ] Feedback acolhedor ao errar (usar lidarErroSuave(), sem punição).
